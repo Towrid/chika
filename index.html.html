@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mosquito Zapper Game</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #e9edf2;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #game-box {
+      position: relative;
+      width: 100%;
+      max-width: 430px;
+      height: 100%;
+      background: linear-gradient(180deg, #f4f7fa 0%, #e2e8f0 100%);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hud {
+      position: absolute;
+      top: 16px;
+      left: 0;
+      width: 100%;
+      padding: 0 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .btn-circle {
+      pointer-events: auto;
+      width: 42px;
+      height: 42px;
+      border: none;
+      border-radius: 50%;
+      background: rgba(100, 116, 139, 0.45);
+      color: #ffffff;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .btn-pause {
+      border-radius: 12px;
+      background: #1e293b;
+      font-size: 14px;
+      letter-spacing: 1px;
+    }
+
+    .score-area {
+      text-align: center;
+      color: #1e293b;
+    }
+
+    #score {
+      font-size: 34px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    #best {
+      font-size: 12px;
+      font-weight: 700;
+      color: #475569;
+      margin-top: 2px;
+    }
+
+    #timer {
+      font-size: 12px;
+      font-weight: 600;
+      color: #64748b;
+      margin-top: 3px;
+    }
+
+    #guide-text {
+      position: absolute;
+      bottom: 245px;
+      left: 0;
+      width: 100%;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #64748b;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .modal {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 20;
+    }
+
+    .modal.show {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 330px;
+      background: #1e293b;
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 22px 18px;
+      text-align: center;
+    }
+
+    .modal-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: #4ade80;
+      margin-bottom: 8px;
+    }
+
+    .modal-msg {
+      font-size: 14px;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+      line-height: 1.4;
+    }
+
+    .action-btn {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+
+    .btn-green {
+      background: #22c55e;
+      color: #052e16;
+    }
+
+    .btn-dark {
+      background: #334155;
+      color: #f8fafc;
+      margin-bottom: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-box">
+    <div class="hud">
+      <button type="button" class="btn-circle" id="restart-top">✕</button>
+      <div class="score-area">
+        <div id="score">0</div>
+        <div id="best">BEST 0</div>
+        <div id="timer">01:30</div>
+      </div>
+      <button type="button" class="btn-circle btn-pause" id="pause-btn">❚❚</button>
+    </div>
+
+    <div id="guide-text">HOLD = AIM • RELEASE = FIRE</div>
+    <canvas id="canvas"></canvas>
+
+    <!-- Pause Modal -->
+    <div class="modal" id="pause-modal">
+      <div class="modal-box">
+        <div class="modal-title" style="color: #f8fafc;">Game Paused</div>
+        <div class="modal-msg">Game is paused. Tap resume to keep playing.</div>
+        <button type="button" class="action-btn btn-green" id="resume-btn">RESUME</button>
+        <button type="button" class="action-btn btn-dark" id="restart-pause">RESTART</button>
+      </div>
+    </div>
+
+    <!-- Time Up Modal -->
+    <div class="modal" id="time-modal">
+      <div class="modal-box">
+        <div class="modal-title">Time's Up! ⏰</div>
+        <div class="modal-msg">Add +5 minutes to continue playing and beat your best score.</div>
+        <button type="button" class="action-btn btn-green" id="extend-btn">▶ EXTEND +5 MIN</button>
+        <button type="button" class="action-btn btn-dark" id="restart-time">RESTART</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const box = document.getElementById("game-box");
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const timerEl = document.getElementById("timer");
+      const guideEl = document.getElementById("guide-text");
+
+      const pauseModal = document.getElementById("pause-modal");
+      const timeModal = document.getElementById("time-modal");
+
+      // Load image.jpg from same folder
+      const userImage = new Image();
+      userImage.src = "image.jpg";
+
+      // Load fire.mpeg from same folder
+      const fireAudio = new Audio("fire.mpeg");
+      fireAudio.preload = "auto";
+      fireAudio.volume = 0.85;
+
+      let viewW = 390;
+      let viewH = 700;
+
+      function setCanvasSize() {
+        const rect = box.getBoundingClientRect();
+        viewW = rect.width > 0 ? rect.width : 390;
+        viewH = rect.height > 0 ? rect.height : 700;
+        const scale = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(viewW * scale);
+        canvas.height = Math.floor(viewH * scale);
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      }
+
+      setCanvasSize();
+      window.addEventListener("resize", setCanvasSize);
+
+      // Web Audio sound helper (hit sound + fallback fire sound)
+      let audioCtx = null;
+      function beep(freqStart, freqEnd, duration, vol) {
+        try {
+          const AudioCtor = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtor) return;
+          if (!audioCtx) audioCtx = new AudioCtor();
+          if (audioCtx.state === "suspended") audioCtx.resume();
+
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
+
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (err) {}
+      }
+
+      function playFireSound() {
+        try {
+          const shot = fireAudio.cloneNode();
+          shot.volume = 0.85;
+          shot.play().catch(function () {
+            beep(640, 130, 0.12, 0.18);
+          });
+        } catch (err) {
+          beep(640, 130, 0.12, 0.18);
+        }
+      }
+
+      // Game state
+      let score = 0;
+      let bestScore = 0;
+      try {
+        bestScore = parseInt(localStorage.getItem("zap_best_score") || "0", 10) || 0;
+      } catch (err) {}
+      bestEl.textContent = "BEST " + bestScore;
+
+      let secondsLeft = 90;
+      let paused = false;
+      let timeOver = false;
+
+      let aiming = false;
+      let aimAngle = -Math.PI / 2;
+
+      let mosquitoes = [];
+      let sparks = [];
+      let popups = [];
+      let shotLine = null;
+
+      // Midpoint between center (0.5) and 3:1 right (0.75) => viewW * 0.625
+      function getGunOrigin() {
+        return {
+          x: viewW * 0.625,
+          y: viewH - 155
+        };
+      }
+
+      function createMosquito() {
+        const goRight = Math.random() < 0.5;
+        mosquitoes.push({
+          x: goRight ? -25 : viewW + 25,
+          y: 120 + Math.random() * Math.max(90, viewH * 0.35),
+          vx: (goRight ? 1 : -1) * (1.5 + Math.random() * 1.5),
+          phase: Math.random() * Math.PI * 2,
+          wing: 0,
+          r: 22
+        });
+      }
+
+      createMosquito();
+      createMosquito();
+
+      function calcAngle(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
+        const origin = getGunOrigin();
+
+        let angle = Math.atan2(y - origin.y, x - origin.x);
+        if (angle > -0.25 && angle < Math.PI / 2) angle = -0.25;
+        if (angle >= Math.PI / 2 || angle < -Math.PI + 0.25) angle = -Math.PI + 0.25;
+        return angle;
+      }
+
+      function onDown(e) {
+        if (paused || timeOver) return;
+        const pt = e.touches && e.touches[0] ? e.touches[0] : e;
+        aiming = true;
+        guideEl.style.opacity = "0";
+        aimAngle = calcAngle(pt.clientX, pt.clientY);
+      }
+
+      function onMove(e) {
+        if (!aiming || paused || timeOver) return;
+        const pt = e.touches && e.touches[0] ? e.touches[0] : e;
+        aimAngle = calcAngle(pt.clientX, pt.clientY);
+      }
+
+      function onUp() {
+        if (!aiming) return;
+        aiming = false;
+        if (!paused && !timeOver) {
+          shoot();
+        }
+      }
+
+      canvas.addEventListener("pointerdown", onDown);
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+
+      canvas.addEventListener("touchstart", onDown, { passive: true });
+      window.addEventListener("touchmove", onMove, { passive: true });
+      window.addEventListener("touchend", onUp);
+
+      function distToLine(px, py, x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+        let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+      }
+
+      function shoot() {
+        playFireSound();
+        const origin = getGunOrigin();
+        const reach = viewH * 1.25;
+        const tx = origin.x + Math.cos(aimAngle) * reach;
+        const ty = origin.y + Math.sin(aimAngle) * reach;
+
+        shotLine = {
+          x1: origin.x,
+          y1: origin.y,
+          x2: tx,
+          y2: ty,
+          alpha: 1
+        };
+
+        for (let i = mosquitoes.length - 1; i >= 0; i--) {
+          const m = mosquitoes[i];
+          const d = distToLine(m.x, m.y, origin.x, origin.y, tx, ty);
+          if (d <= m.r + 12) {
+            beep(320, 780, 0.14, 0.22);
+            score += 1;
+            scoreEl.textContent = String(score);
+
+            if (score > bestScore) {
+              bestScore = score;
+              bestEl.textContent = "BEST " + bestScore;
+              try {
+                localStorage.setItem("zap_best_score", String(bestScore));
+              } catch (err) {}
+            }
+
+            popups.push({ x: m.x, y: m.y, alpha: 1 });
+
+            for (let k = 0; k < 12; k++) {
+              const ang = Math.random() * Math.PI * 2;
+              const spd = 1.5 + Math.random() * 3.5;
+              sparks.push({
+                x: m.x,
+                y: m.y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                size: 2 + Math.random() * 3,
+                color: k % 2 === 0 ? "#ef4444" : "#1e293b",
+                alpha: 1
+              });
+            }
+
+            mosquitoes.splice(i, 1);
+            setTimeout(createMosquito, 400);
+          }
+        }
+      }
+
+      function drawMosquito(m) {
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        if (m.vx < 0) ctx.scale(-1, 1);
+
+        const flap = Math.sin(m.wing) * 6;
+        ctx.fillStyle = "rgba(148, 163, 184, 0.75)";
+        ctx.beginPath();
+        ctx.ellipse(-2, -8 + flap * 0.4, 10, 5, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.ellipse(-8, 2, 9, 5, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(2, 0, 5, 0, Math.PI * 2);
+        ctx.arc(8, -1, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(11, -1);
+        ctx.lineTo(19, 2);
+        ctx.moveTo(0, 4);
+        ctx.lineTo(-6, 14);
+        ctx.moveTo(3, 4);
+        ctx.lineTo(4, 15);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawBottomPlayer() {
+        const gun = getGunOrigin();
+        const w = 280;
+        const h = 185;
+        const x = viewW * 0.5 - w / 2;
+        const y = viewH - 180;
+
+        if (userImage.complete && userImage.naturalWidth > 0) {
+          ctx.drawImage(userImage, x, y, w, h);
+        } else {
+          ctx.fillStyle = "rgba(239, 68, 68, 0.25)";
+          ctx.fillRect(x, y, w, h);
+          ctx.fillStyle = "#b91c1c";
+          ctx.font = "bold 13px Arial, sans-serif";
+          ctx.fillText("image.jpg not loaded", x + 80, y + 90);
+        }
+
+        // Firing gun / aim pointer at midpoint between center and 3:1
+        ctx.save();
+        ctx.translate(gun.x, gun.y);
+        ctx.rotate(aimAngle + Math.PI / 2);
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(-4, -26, 8, 28);
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.arc(0, -28, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function loop() {
+        ctx.clearRect(0, 0, viewW, viewH);
+
+        if (!paused && !timeOver) {
+          if (mosquitoes.length < 3 && Math.random() < 0.02) {
+            createMosquito();
+          }
+
+          for (let i = 0; i < mosquitoes.length; i++) {
+            const m = mosquitoes[i];
+            m.x += m.vx;
+            m.phase += 0.06;
+            m.y += Math.sin(m.phase) * 1.4;
+            m.wing += 0.65;
+
+            if (m.x < 25 && m.vx < 0) m.vx *= -1;
+            if (m.x > viewW - 25 && m.vx > 0) m.vx *= -1;
+            if (m.y < 100) m.y = 100;
+            if (m.y > viewH - 240) m.y = viewH - 240;
+          }
+        }
+
+        for (let i = 0; i < mosquitoes.length; i++) {
+          drawMosquito(mosquitoes[i]);
+        }
+
+        if (aiming && !paused && !timeOver) {
+          const origin = getGunOrigin();
+          const endX = origin.x + Math.cos(aimAngle) * (viewH * 0.75);
+          const endY = origin.y + Math.sin(aimAngle) * (viewH * 0.75);
+
+          ctx.save();
+          ctx.setLineDash([8, 8]);
+          ctx.strokeStyle = "rgba(30, 41, 59, 0.75)";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(origin.x, origin.y);
+          ctx.lineTo(endX, endY);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (shotLine && shotLine.alpha > 0) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(249, 115, 22, " + shotLine.alpha + ")";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(shotLine.x1, shotLine.y1);
+          ctx.lineTo(shotLine.x2, shotLine.y2);
+          ctx.stroke();
+          shotLine.alpha -= 0.12;
+          ctx.restore();
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const s = sparks[i];
+          s.x += s.vx;
+          s.y += s.vy;
+          s.alpha -= 0.03;
+          if (s.alpha <= 0) {
+            sparks.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = s.alpha;
+          ctx.fillStyle = s.color;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const p = popups[i];
+          p.y -= 1.2;
+          p.alpha -= 0.025;
+          if (p.alpha <= 0) {
+            popups.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = "#0f172a";
+          ctx.font = "bold 20px Arial, sans-serif";
+          ctx.fillText("+1", p.x - 10, p.y);
+          ctx.restore();
+        }
+
+        drawBottomPlayer();
+        requestAnimationFrame(loop);
+      }
+
+      setInterval(function () {
+        if (paused || timeOver) return;
+        secondsLeft--;
+        if (secondsLeft <= 0) {
+          secondsLeft = 0;
+          timeOver = true;
+          timeModal.classList.add("show");
+        }
+        const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+        const secs = String(secondsLeft % 60).padStart(2, "0");
+        timerEl.textContent = mins + ":" + secs;
+      }, 1000);
+
+      function resetAll() {
+        score = 0;
+        scoreEl.textContent = "0";
+        secondsLeft = 90;
+        timerEl.textContent = "01:30";
+        paused = false;
+        timeOver = false;
+        mosquitoes = [];
+        createMosquito();
+        createMosquito();
+        pauseModal.classList.remove("show");
+        timeModal.classList.remove("show");
+        guideEl.style.opacity = "1";
+      }
+
+      document.getElementById("pause-btn").addEventListener("click", function () {
+        paused = true;
+        pauseModal.classList.add("show");
+      });
+
+      document.getElementById("resume-btn").addEventListener("click", function () {
+        paused = false;
+        pauseModal.classList.remove("show");
+      });
+
+      document.getElementById("restart-top").addEventListener("click", resetAll);
+      document.getElementById("restart-pause").addEventListener("click", resetAll);
+      document.getElementById("restart-time").addEventListener("click", resetAll);
+
+      document.getElementById("extend-btn").addEventListener("click", function () {
+        secondsLeft += 300;
+        timeOver = false;
+        timeModal.classList.remove("show");
+      });
+
+      loop();
+    })();
+  </script>
+</body>
+</html>
